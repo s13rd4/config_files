@@ -79,10 +79,10 @@ return {
 			local penv = require 'python_env'
 			local dap = require 'dap'
 
-			-- Adapter default interpreter (debugpy host). Per-package interpreters
-			-- come from each configuration's `pythonPath` below, not this static
-			-- value -- this is only the fallback when a config omits pythonPath.
-			require('dap-python').setup(penv.interpreter(0) or 'python3')
+			-- Run the adapter from mason's debugpy install (mason/bin is on PATH),
+			-- so packages don't each need debugpy in their venv. The interpreter
+			-- that runs the debuggee comes from each configuration's `pythonPath`.
+			require('dap-python').setup(vim.fn.executable 'debugpy-adapter' == 1 and 'debugpy-adapter' or (penv.interpreter(0) or 'python3'))
 
 			-- Dynamic base configs that resolve the interpreter per active buffer, so
 			-- debugging follows the monorepo package you're in. `envFile` points

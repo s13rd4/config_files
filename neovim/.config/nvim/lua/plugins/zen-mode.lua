@@ -9,7 +9,8 @@ return {
 			},
 		},
 	},
-	config = function()
+	config = function(_, opts)
+		require('zen-mode').setup(opts)
 		vim.keymap.set('n', '<leader>zz', function()
 			require('zen-mode').toggle()
 			vim.wo.wrap = false

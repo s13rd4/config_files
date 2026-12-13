@@ -9,7 +9,12 @@ return {
 		config = function()
 			-- gopls is configured in lsp-config.lua via require('go.lsp').config(),
 			-- so let go.nvim skip its own LSP setup to avoid a duplicate client.
-			require('go').setup { lsp_cfg = false }
+			require('go').setup {
+				lsp_cfg = false,
+				-- go.nvim otherwise launches `gopls -remote=auto`, whose shared
+				-- daemon never finishes initializing here; run a plain gopls.
+				gopls_remote_auto = false,
+			}
 		end,
 		event = { 'CmdlineEnter' },
 		ft = { 'go', 'gomod' },

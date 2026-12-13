@@ -11,7 +11,7 @@ end
 -- move the visual selection down/up, reselecting and reindenting after
 map('v', '<A-j>', ":m '>+1<CR>gv=gv", defaults 'Move selection down')
 map('v', '<A-k>', ":m '<-2<CR>gv=gv", defaults 'Move selection up')
-map('v', 'K', ":m '>-2<CR>gv=gv", defaults 'Move selection up')
+map('v', 'K', ":m '<-2<CR>gv=gv", defaults 'Move selection up')
 map('v', 'J', ":m '>+1<CR>gv=gv", defaults 'Move selection down')
 
 map('i', 'jk', '<ESC>', defaults 'Exit insert mode')

@@ -37,20 +37,9 @@ local function exists(path)
 	return path ~= nil and uv.fs_stat(path) ~= nil
 end
 
--- Strip JSONC (line/block comments + trailing commas) and decode. Prefer
--- neoconf's bundled decoder so we parse `.vscode` files exactly the way neoconf
--- feeds them to pyright; fall back to vim.json after a best-effort strip.
+-- Decode JSONC: strip line/block comments and trailing commas while respecting
+-- string literals, then decode with the builtin parser.
 local function decode_jsonc(str)
-	local ok, jsonc = pcall(require, 'neoconf.json.jsonc')
-	if ok and jsonc and jsonc.decode then
-		local decoded_ok, result = pcall(jsonc.decode, str)
-		if decoded_ok then
-			return result
-		end
-	end
-
-	-- Fallback: strip comments/trailing commas while respecting string literals,
-	-- then decode with the builtin parser.
 	local out, i, n = {}, 1, #str
 	local in_string, escaped = false, false
 	while i <= n do
@@ -108,6 +97,15 @@ local function read_json_file(path, cache, label)
 	return parsed
 end
 
+-- Buffer 0 means "current buffer"; resolve it to the real number so the
+-- per-buffer memos below are never shared between different buffers.
+local function resolve_buf(bufnr)
+	if not bufnr or bufnr == 0 then
+		return vim.api.nvim_get_current_buf()
+	end
+	return bufnr
+end
+
 local function buf_dir(bufnr)
 	local name = vim.api.nvim_buf_get_name(bufnr or 0)
 	return name ~= '' and vim.fs.dirname(name) or uv.cwd()
@@ -116,7 +114,7 @@ end
 -- Find the nearest `.vscode/settings.json` by searching upward from the given
 -- buffer's directory (NOT cwd -- buffers in a monorepo span many packages).
 function M.find_vscode_settings(bufnr)
-	bufnr = bufnr or 0
+	bufnr = resolve_buf(bufnr)
 	if buf_settings_path[bufnr] ~= nil then
 		return buf_settings_path[bufnr] or nil
 	end
@@ -127,7 +125,7 @@ end
 
 -- Find the nearest `*.code-workspace` (usually at the monorepo root).
 function M.find_workspace_file(bufnr)
-	bufnr = bufnr or 0
+	bufnr = resolve_buf(bufnr)
 	if buf_workspace_path[bufnr] ~= nil then
 		return buf_workspace_path[bufnr] or nil
 	end
@@ -238,6 +236,48 @@ function M.get_setting(bufnr, key)
 	end
 	local ws = M.read_workspace(bufnr)
 	return ws and lookup(ws.settings, key) or nil
+end
+
+-- Every `python.analysis.*` setting as a nested table ready for pyright's
+-- `settings.python.analysis` (workspace first, per-folder file wins). Handles
+-- both the flat (`"python.analysis.typeCheckingMode"`) and nested forms.
+function M.analysis_settings(bufnr)
+	local out = {}
+	local function set(dotted, value)
+		if value == vim.NIL then
+			return
+		end
+		local parts = vim.split(dotted, '.', { plain = true })
+		local cur = out
+		for i = 1, #parts - 1 do
+			if type(cur[parts[i]]) ~= 'table' then
+				cur[parts[i]] = {}
+			end
+			cur = cur[parts[i]]
+		end
+		cur[parts[#parts]] = value
+	end
+	local function collect(tbl)
+		if type(tbl) ~= 'table' then
+			return
+		end
+		local nested = type(tbl.python) == 'table' and tbl.python.analysis
+		if type(nested) == 'table' then
+			for k, v in pairs(nested) do
+				set(k, v)
+			end
+		end
+		for k, v in pairs(tbl) do
+			local name = type(k) == 'string' and k:match '^python%.analysis%.(.+)$'
+			if name then
+				set(name, v)
+			end
+		end
+	end
+	local ws = M.read_workspace(bufnr)
+	collect(ws and ws.settings)
+	collect(M.read_vscode_settings(bufnr))
+	return out
 end
 
 -- Expand VSCode-style variables and normalize a path against a root.

@@ -8,13 +8,24 @@ vim.g.loaded_node_provider = 0
 -- Ensure Go toolchain binaries (installed via 'go install') are on PATH.
 -- GOBIN defaults to $GOPATH/bin when unset; nvim launched outside a login
 -- shell may not inherit the full PATH from the user's profile.
-local gobin = vim.fn.trim(vim.fn.system 'go env GOBIN 2>/dev/null')
-if gobin == '' then
-	gobin = vim.fn.trim(vim.fn.system 'go env GOPATH 2>/dev/null') .. '/bin'
+-- Prefer the environment and Go's default GOPATH; only shell out to `go env`
+-- (slow, blocks startup) when none of those give an existing directory.
+local function nonempty(value)
+	return value ~= nil and value ~= '' and value or nil
+end
+local gobin = nonempty(vim.env.GOBIN)
+if not gobin then
+	local gopath = nonempty(vim.env.GOPATH) or (vim.env.HOME .. '/go')
+	gobin = vim.split(gopath, ':', { plain = true })[1] .. '/bin'
+end
+if vim.fn.isdirectory(gobin) == 0 and vim.fn.executable 'go' == 1 then
+	gobin = nonempty(vim.fn.trim(vim.fn.system 'go env GOBIN 2>/dev/null')) or (vim.fn.trim(vim.fn.system 'go env GOPATH 2>/dev/null') .. '/bin')
 end
 if gobin ~= '/bin' and vim.fn.isdirectory(gobin) == 1 then
 	vim.env.GOBIN = gobin
-	vim.env.PATH = gobin .. ':' .. vim.env.PATH
+	if not vim.tbl_contains(vim.split(vim.env.PATH or '', ':', { plain = true }), gobin) then
+		vim.env.PATH = gobin .. ':' .. vim.env.PATH
+	end
 end
 
 vim.opt.textwidth = 80
@@ -32,7 +43,7 @@ vim.opt.softtabstop = 2
 vim.opt.shiftwidth = 2
 vim.opt.expandtab = false
 vim.opt.inccommand = 'split'
-vim.opt.diffopt = { 'internal', 'filler', 'vertical' }
+vim.opt.diffopt:append 'vertical' -- keep the defaults (closeoff, linematch, inline)
 vim.opt.showmatch = true
 vim.opt.backup = false
 vim.opt.swapfile = false

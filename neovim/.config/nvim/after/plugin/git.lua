@@ -39,6 +39,9 @@ map('n', '<leader>wa', function()
 			return
 		end
 		vim.ui.input({ prompt = 'Branch (blank = same as path): ', default = path }, function(branch)
+			if branch == nil then
+				return -- prompt cancelled
+			end
 			worktree.create_worktree(path, branch ~= '' and branch or path, 'origin')
 		end)
 	end)

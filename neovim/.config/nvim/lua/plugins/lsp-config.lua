@@ -20,11 +20,13 @@ return {
 				'yamlls',
 				'jsonls',
 			},
-			automatic_enable = true,
+			-- stylua ships an LSP mode that mason would auto-enable; formatting Lua
+			-- is none-ls' job (see none-ls.lua), so keep it to a single formatter.
+			automatic_enable = { exclude = { 'stylua' } },
 		},
 	},
 	{
-		-- Installs non-LSP tools (mypy, debugpy) declaratively so the dotfiles stay
+		-- Installs non-LSP tools (mypy, debugpy, stylua) declaratively so the dotfiles stay
 		-- reproducible after a fresh Stow/clone. mason-lspconfig only handles LSP
 		-- servers, so these go through mason-tool-installer instead.
 		'WhoIsSethDaniel/mason-tool-installer.nvim',
@@ -34,6 +36,7 @@ return {
 			ensure_installed = {
 				'mypy',
 				'debugpy',
+				'stylua',
 			},
 		},
 	},
@@ -42,16 +45,9 @@ return {
 		dependencies = {
 			{ 'j-hui/fidget.nvim', opts = {} },
 			'b0o/schemastore.nvim', -- JSON/YAML schemas for jsonls + yamlls
-			-- Reads `.vscode/settings.json` / `.neoconf.json` and merges those keys
-			-- into each server's `settings` (e.g. pyright's analysis.extraPaths).
-			'folke/neoconf.nvim',
 		},
 		lazy = false,
 		config = function()
-			-- neoconf MUST initialize before any LSP is configured/enabled so its
-			-- per-project settings merge is in place. Keep this the first line.
-			require('neoconf').setup {}
-
 			-- LSP keymaps, set per-buffer whenever any server attaches. Registered
 			-- first and independently of the server configs below, so a failure
 			-- while wiring up one server can never leave these (incl. code actions)
@@ -95,6 +91,7 @@ return {
 			local ok, go_lsp = pcall(require, 'go.lsp')
 			if ok then
 				local go_cfg = go_lsp.config()
+				go_cfg.cmd = { 'gopls' } -- never the -remote=auto daemon (see go.lua)
 				go_cfg.settings.gopls.gofumpt = true
 				vim.lsp.config('gopls', go_cfg)
 			else
@@ -107,16 +104,18 @@ return {
 						completion = {
 							callSnippet = 'Replace',
 						},
+						-- stylua (via none-ls) formats Lua
+						format = { enable = false },
 					},
 				},
 			})
 
 			-- Pyright: one instance per package (root_markers stop at each package
 			-- so distinct packages get distinct interpreters), with the interpreter
-			-- resolved from the package's .vscode/settings.json. neoconf supplies
-			-- analysis.extraPaths/typeCheckingMode from that file, but
-			-- `defaultInterpreterPath` is a VSCode-extension concept pyright ignores,
-			-- so we translate it to pyright's `python.pythonPath` here.
+			-- resolved from the package's .vscode/settings.json. python_env reads
+			-- that file's `python.analysis.*` keys (typeCheckingMode, …) and we
+			-- merge them in here. `defaultInterpreterPath` is a VSCode-extension
+			-- concept pyright ignores, so it is translated to `python.pythonPath`.
 			vim.lsp.config('pyright', {
 				root_markers = { '.vscode', 'pyproject.toml', 'setup.py', 'setup.cfg', '.git' },
 				before_init = function(_, config)
@@ -134,11 +133,15 @@ return {
 					if interp then
 						config.settings.python.pythonPath = interp
 					end
+					local analysis = vim.tbl_deep_extend('force', config.settings.python.analysis or {}, penv.analysis_settings(0))
+					-- extraPaths: absolute, variables expanded, env-file PYTHONPATH added
 					local extra = penv.extra_paths(0)
 					if #extra > 0 then
-						config.settings.python.analysis = config.settings.python.analysis or {}
-						config.settings.python.analysis.extraPaths = extra
+						analysis.extraPaths = extra
+					else
+						analysis.extraPaths = nil
 					end
+					config.settings.python.analysis = analysis
 				end,
 			})
 

@@ -51,6 +51,9 @@ return {
 					-- Only start when a parser is actually available; install
 					-- missing ones on demand so they're ready next time.
 					if not vim.treesitter.language.add(lang) then
+						if vim.tbl_contains(ts.get_available(), lang) then
+							ts.install(lang)
+						end
 						return
 					end
 					if pcall(vim.treesitter.start, ev.buf, lang) then

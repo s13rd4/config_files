@@ -7,9 +7,8 @@ return {
 		{ '<leader>vc', '<cmd>OverseerRunCmd<cr>', desc = 'Tasks: run shell command' },
 		{ '<leader>va', '<cmd>OverseerQuickAction<cr>', desc = 'Tasks: quick action' },
 	},
-	opts = {
-		-- The built-in `vscode` template reads `.vscode/tasks.json` from the project
-		-- root, so the monorepo's existing task definitions show up in OverseerRun.
-		templates = { 'builtin', 'vscode' },
-	},
+	-- The built-in `vscode` template provider (on by default) reads
+	-- `.vscode/tasks.json` from the project root, so the monorepo's existing task
+	-- definitions show up in OverseerRun.
+	opts = {},
 }
